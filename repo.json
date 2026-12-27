@@ -3,7 +3,7 @@
     "Author": "SquirtTurt",
     "Name": "Auto Instance Timer",
     "InternalName": "AutoInstanceTimer",
-    "AssemblyVersion": "0.0.0.1",
+    "AssemblyVersion": "1.0.0.2",
     "Description": "Timer that times out if you haven't entered the specific area in 2 days.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/SquirtTurt/AutoInstanceTimer",
