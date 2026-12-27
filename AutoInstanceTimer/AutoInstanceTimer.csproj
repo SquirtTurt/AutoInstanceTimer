@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.0.0.1</Version>
+    <Author>SquirtTurt</Author>
+    <Name>Auto Instance Timer</Name>
+    <Punchline>Make sure you enter your houses on time.</Punchline>
+    <Description>Timer that times out if you haven't entered the specific area in 2 days.</Description>
+    <RepoUrl>https://github.com/SquirtTurt/AutoInstanceTimer</RepoUrl>
+    <Tags>sample;plugin</Tags>
+  </PropertyGroup>
+</Project>
