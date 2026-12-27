@@ -1,0 +1,22 @@
+{
+  "Author": "SquirtTurt",
+  "Name": "Auto Instance Timer",
+  "InternalName": "AutoInstanceTimer",
+  "AssemblyVersion": "0.0.0.1",
+  "Description": "Timer that times out if you haven't entered the specific area in 2 days.",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://github.com/SquirtTurt/AutoInstanceTimer",
+  "Tags": [
+    "sample",
+    "plugin"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadRequiredState": 0,
+  "LoadSync": false,
+  "CanUnloadAsync": false,
+  "LoadPriority": 0,
+  "Punchline": "Make sure you enter your houses on time.",
+  "AcceptsFeedback": true"
+  "DownloadLinkInstall": "https://github.com/USERNAME/REPOSITORY/releases/latest/download/latest.zip",
+  "DownloadLinkUpdate": "https://github.com/USERNAME/REPOSITORY/releases/latest/download/latest.zip"
+}
