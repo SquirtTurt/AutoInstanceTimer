@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="SamplePlugin/AutoInstanceTimer.csproj">
+  <Project Path="AutoInstanceTimer/AutoInstanceTimer.csproj">
     <Platform Project="x64" />
   </Project>
 </Solution>
