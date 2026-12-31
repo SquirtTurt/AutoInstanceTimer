@@ -1,11 +1,10 @@
+using AutoInstanceTimer;
 using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
-using System.IO;
-using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using SamplePlugin.Windows;
-using AutoInstanceTimer;
 
 namespace SamplePlugin;
 
@@ -14,76 +13,92 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
-    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!; 
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
-    [PluginService] internal static IClientState ClientState { get; private set; } = null!; 
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
 
     private const string CommandName = "/autoinstancetimer";
 
-    public Configuration Configuration { get; init; }
+    public Configuration Configuration { get; }
 
-    public readonly WindowSystem WindowSystem = new("AutoInstanceTimer");
-    private ConfigWindow ConfigWindow { get; init; }
-    private MainWindow MainWindow { get; init; }
+    private readonly WindowSystem _windowSystem = new("AutoInstanceTimer");
+
+    private readonly TimerManager _timerManager;
+    private readonly HousingService _housingService;
+
+    private readonly ConfigWindow _configWindow;
+    private readonly MainWindow _mainWindow;
+
+    private bool _disposed;
 
     public Plugin()
     {
-        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        Configuration = PluginInterface.GetPluginConfig() as Configuration
+            ?? new Configuration();
 
-        // You might normally want to embed resources and load them from the manifest stream
-        var timer = new TimerManager();
+        _timerManager = new TimerManager();
+        _housingService = new HousingService();
 
-        var housingService = new HousingService();
+        _configWindow = new ConfigWindow(this);
+        _mainWindow = new MainWindow(_timerManager, _housingService);
 
-        ConfigWindow = new ConfigWindow(this);
-        MainWindow = new MainWindow(this, timer, housingService);
-
-        WindowSystem.AddWindow(ConfigWindow);
-        WindowSystem.AddWindow(MainWindow);
+        _windowSystem.AddWindow(_configWindow);
+        _windowSystem.AddWindow(_mainWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Setup your timer"
+            HelpMessage = "Configure your housing timer."
         });
 
-        // Tell the UI system that we want our windows to be drawn through the window system
-        PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
-
-        // This adds a button to the plugin installer entry of this plugin which allows
-        // toggling the display status of the configuration ui
+        PluginInterface.UiBuilder.Draw += _windowSystem.Draw;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
-
-        // Adds another button doing the same but for the main ui of the plugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
 
-        // Add a simple message to the log with level set to information
-        // Use /xllog to open the log window in-game
-        // Example Output: 00:57:54.959 | INF | [SamplePlugin] ===A cool log message from Sample Plugin===
-        Log.Information($"===A cool log message from {PluginInterface.Manifest.Name}===");
+        Log.Information("AutoInstanceTimer loaded.");
     }
 
     public void Dispose()
     {
-        // Unregister all actions to not leak anything during disposal of plugin
-        PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        // Prevent further commands and UI callbacks.
+        CommandManager.RemoveHandler(CommandName);
+
+        PluginInterface.UiBuilder.Draw -= _windowSystem.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-        
-        WindowSystem.RemoveAllWindows();
 
-        ConfigWindow.Dispose();
-        MainWindow.Dispose();
+        // Remove and dispose windows.
+        _windowSystem.RemoveAllWindows();
 
-        CommandManager.RemoveHandler(CommandName);
+        _configWindow.Dispose();
+        _mainWindow.Dispose();
+
+        // Dispose services after their dependants.
+        _housingService.Dispose();
+        _timerManager.Dispose();
+
+        Log.Information("AutoInstanceTimer unloaded.");
     }
 
     private void OnCommand(string command, string args)
     {
-        // In response to the slash command, toggle the display status of our main ui
-        MainWindow.Toggle();
+        ToggleMainUi();
     }
-    
-    public void ToggleConfigUi() => ConfigWindow.Toggle();
-    public void ToggleMainUi() => MainWindow.Toggle();
+
+    public void ToggleConfigUi()
+    {
+        if (!_disposed)
+            _configWindow.Toggle();
+    }
+
+    public void ToggleMainUi()
+    {
+        if (!_disposed)
+            _mainWindow.Toggle();
+    }
 }

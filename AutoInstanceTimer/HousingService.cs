@@ -2,43 +2,54 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using SamplePlugin;
 using System;
-using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
-using System.Text;
 
 namespace AutoInstanceTimer;
 
-public class HousingService : IDisposable
+public sealed class HousingService : IDisposable
 {
-    private readonly IFramework _framework;
-    private ulong _targetHouseId;
+    private readonly IFramework _framework = Plugin.Framework;
+    private readonly IClientState _clientState = Plugin.ClientState;
+    private readonly string _houseIdPath;
+
+    private ulong? _targetHouseId;
 
     private bool _wasInside;
+    private bool _disposed;
 
-    public event Action? HouseEntered; 
-    
-    private string HouseIdPath =>
-    Path.Combine(
-        Plugin.PluginInterface.GetPluginConfigDirectory(),
-        "houseid.txt");
+    public event Action? HouseEntered;
 
     public HousingService()
     {
-        _framework = Plugin.Framework;
+        var configDirectory = Plugin.PluginInterface.GetPluginConfigDirectory();
 
-        _framework.Update += OnUpdate;
+        Directory.CreateDirectory(configDirectory);
+
+        _houseIdPath = Path.Combine(configDirectory, "houseid.txt");
 
         LoadHouseId();
+
+        _framework.Update += OnUpdate;
     }
 
     private unsafe void OnUpdate(IFramework framework)
     {
+        if (_disposed)
+            return;
+
+        if (!_clientState.IsLoggedIn || !_targetHouseId.HasValue)
+        {
+            _wasInside = false;
+            return;
+        }
+
         var manager = HousingManager.Instance();
 
-        bool isInside =
+        var isInside =
             manager != null &&
             manager->IsInside() &&
-            manager->GetCurrentIndoorHouseId().Id == _targetHouseId;
+            manager->GetCurrentIndoorHouseId().Id == _targetHouseId.Value;
 
         if (isInside == _wasInside)
             return;
@@ -46,33 +57,66 @@ public class HousingService : IDisposable
         _wasInside = isInside;
 
         if (isInside)
+        {
             HouseEntered?.Invoke();
+        }
     }
 
     public void SaveHouseId(ulong houseId)
     {
-        Directory.CreateDirectory(
-            Plugin.PluginInterface.GetPluginConfigDirectory());
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        File.WriteAllText(HouseIdPath, houseId.ToString());
+        File.WriteAllText(
+            _houseIdPath,
+            houseId.ToString(CultureInfo.InvariantCulture));
 
-        _targetHouseId = houseId;
+        if (_targetHouseId != houseId)
+        {
+            _targetHouseId = houseId;
+            _wasInside = false;
+        }
     }
 
     public ulong? LoadHouseId()
     {
-        if (!File.Exists(HouseIdPath))
-            return null;
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        ulong.TryParse(File.ReadAllText(HouseIdPath), out var targetHouseId);
+        ulong? loadedHouseId = null;
 
-        _targetHouseId = targetHouseId;
+        if (File.Exists(_houseIdPath))
+        {
+            if (ulong.TryParse(
+                File.ReadAllText(_houseIdPath),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var houseId))
+            {
+                loadedHouseId = houseId;
+            }
+            else
+            {
+                Plugin.Log.Warning("Failed to parse saved house ID.");
+            }
+        }
+
+        if (_targetHouseId != loadedHouseId)
+        {
+            _targetHouseId = loadedHouseId;
+            _wasInside = false;
+        }
 
         return _targetHouseId;
     }
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
         _framework.Update -= OnUpdate;
+
+        HouseEntered = null;
     }
 }

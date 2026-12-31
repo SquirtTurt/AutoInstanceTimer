@@ -1,80 +1,112 @@
-using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
-using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using SamplePlugin;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 
 namespace AutoInstanceTimer;
 
-public class TimerManager
+public sealed class TimerManager : IDisposable
 {
-    private static string ConfigPath =>
-    Path.Combine(
-        Plugin.PluginInterface.GetPluginConfigDirectory(),
-        "timer.txt");
+    private static readonly TimeSpan Duration = TimeSpan.FromDays(2);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
-    private readonly TimeSpan _duration = TimeSpan.FromDays(2);
+    private readonly IClientState _clientState = Plugin.ClientState;
+    private readonly IFramework _framework = Plugin.Framework;
+    private readonly string _configPath;
+
     private DateTime _nextCheck = DateTime.MinValue;
     private bool _notificationSent;
-    private readonly IClientState _clientState = Plugin.ClientState;
-
+    private bool _disposed;
 
     public TimerManager()
-        {
+    {
+        var configDirectory = Plugin.PluginInterface.GetPluginConfigDirectory();
 
-        Plugin.Framework.Update += OnUpdate;
+        Directory.CreateDirectory(configDirectory);
+
+        _configPath = Path.Combine(configDirectory, "timer.txt");
+
+        _framework.Update += OnUpdate;
     }
+
     private void OnUpdate(IFramework framework)
     {
-        if (DateTime.UtcNow < _nextCheck)
+        if (_disposed || !_clientState.IsLoggedIn || _notificationSent)
             return;
 
-        _nextCheck = DateTime.UtcNow.AddSeconds(1);
+        var now = DateTime.UtcNow;
 
-        var hasExpired = GetTimeLeft() < TimeSpan.Zero;
-
-        if (!_clientState.IsLoggedIn)
+        if (now < _nextCheck)
             return;
 
-        if (_notificationSent || !hasExpired)
+        _nextCheck = now + CheckInterval;
+
+        if (GetTimeLeft() > TimeSpan.Zero)
             return;
 
         _notificationSent = true;
 
-        Plugin.ChatGui.Print("AutoInstanceTimer: Housing timer has expired!");
+        Plugin.ChatGui.Print(
+            "AutoInstanceTimer: Housing timer has expired!");
     }
 
     public void SetTime()
     {
-        File.WriteAllText(ConfigPath, DateTime.UtcNow.ToString("O"));
-        _notificationSent = false;
-    }
-
-    private DateTime GetTime()
-    {
-        if (!File.Exists(ConfigPath))
-        {
-            SetTime();
-            return DateTime.UtcNow;
-        }
-
-        return DateTime.Parse(
-            File.ReadAllText(ConfigPath),
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.RoundtripKind);
+        SaveTime(DateTime.UtcNow);
     }
 
     public void SetTimeDebug()
     {
-        File.WriteAllText(ConfigPath, (DateTime.UtcNow - TimeSpan.FromDays(2) + TimeSpan.FromSeconds(10)).ToString("O"));
+        SaveTime(DateTime.UtcNow - Duration + TimeSpan.FromSeconds(10));
+    }
+
+    private void SaveTime(DateTime time)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        File.WriteAllText(
+            _configPath,
+            time.ToString("O", CultureInfo.InvariantCulture));
+
+        _notificationSent = false;
+        _nextCheck = DateTime.MinValue;
+    }
+
+    private DateTime GetTime()
+    {
+        if (File.Exists(_configPath) &&
+            DateTime.TryParseExact(
+                File.ReadAllText(_configPath),
+                "O",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var savedTime))
+        {
+            return savedTime.ToUniversalTime();
+        }
+
+        var now = DateTime.UtcNow;
+
+        SaveTime(now);
+
+        return now;
     }
 
     public TimeSpan GetTimeLeft()
     {
-        return GetTime() + _duration - DateTime.Now;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        return GetTime() + Duration - DateTime.UtcNow;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        _framework.Update -= OnUpdate;
     }
 }
